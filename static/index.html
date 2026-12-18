@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ajaia Docs</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="authView" class="authWrap hidden">
+    <div class="authCard">
+      <div class="brandRow">
+        <span class="logoMark">A</span>
+        <div>
+          <h1>Ajaia Docs</h1>
+          <p class="muted">Lightweight shared docs for fast teams</p>
+        </div>
+      </div>
+      <div class="tabRow">
+        <button id="loginTab" class="tabBtn active" type="button">Sign in</button>
+        <button id="signupTab" class="tabBtn" type="button">Create account</button>
+      </div>
+      <form id="authForm" class="stack">
+        <div id="nameGroup" class="field hidden">
+          <label for="nameInput">Full name</label>
+          <input id="nameInput" type="text" placeholder="Jordan Lee">
+        </div>
+        <div class="field">
+          <label for="emailInput">Email</label>
+          <input id="emailInput" type="email" placeholder="ava@ajaia.local" required>
+        </div>
+        <div class="field">
+          <label for="pwInput">Password</label>
+          <input id="pwInput" type="password" placeholder="Enter password" required>
+        </div>
+        <button id="authSubmit" class="primaryBtn" type="submit">Sign in</button>
+      </form>
+      <div class="demoBox">
+        <p class="demoTitle">Quick demo accounts (password: <code>demo123</code>)</p>
+        <div id="demoUsers" class="demoList"></div>
+      </div>
+    </div>
+  </div>
+  <div id="appView" class="appWrap hidden">
+    <aside class="sidebar">
+      <div class="sideTop">
+        <div class="brandSmall">
+          <span class="logoMark">A</span>
+          <span>Ajaia Docs</span>
+        </div>
+        <button id="newBtn" class="primaryBtn fullBtn" type="button">+ New document</button>
+        <label class="uploadBtn fullBtn" for="filePick">
+          Import file (.txt, .md, .docx)
+          <input id="filePick" type="file" accept=".txt,.md,.docx" hidden>
+        </label>
+        <p class="hintText">Supported: .txt, .md, .docx (max 2MB)</p>
+      </div>
+      <div class="filterBox">
+        <input id="searchBox" type="search" placeholder="Search documents...">
+        <div class="pillTabs">
+          <button class="pillTab active" data-tab="all" type="button">All</button>
+          <button class="pillTab" data-tab="owned" type="button">Owned</button>
+          <button class="pillTab" data-tab="shared" type="button">Shared</button>
+        </div>
+      </div>
+      <div id="docList" class="docList"></div>
+      <div class="sideFoot">
+        <div id="userChip" class="userChip"></div>
+        <button id="logoutBtn" class="ghostBtn smallBtn" type="button">Sign out</button>
+      </div>
+    </aside>
+    <main class="mainArea">
+      <div id="emptyState" class="emptyState">
+        <h2>Pick a document or start a new one</h2>
+        <p class="muted">Create a blank doc, or import a .txt, .md, or .docx file from your computer.</p>
+      </div>
+      <div id="editorWrap" class="editorWrap hidden">
+        <header class="docHead">
+          <div class="titleRow">
+            <input id="titleInput" class="titleInput" type="text" maxlength="140" placeholder="Untitled Document">
+            <span id="accessBadge" class="badge"></span>
+            <span id="saveState" class="saveState">Saved</span>
+          </div>
+          <div class="headActions">
+            <button id="renameBtn" class="ghostBtn" type="button">Rename</button>
+            <button id="saveBtn" class="primaryBtn" type="button">Save</button>
+            <button id="shareBtn" class="ghostBtn" type="button">Share</button>
+            <button id="exportBtn" class="ghostBtn" type="button">Export .md</button>
+            <button id="delBtn" class="dangerBtn" type="button">Delete</button>
+          </div>
+        </header>
+        <div id="readBanner" class="readBanner hidden"></div>
+        <div id="toolbar" class="toolbar">
+          <select id="blockSelect" class="toolSelect" aria-label="Text style">
+            <option value="p">Normal text</option>
+            <option value="h1">Heading 1</option>
+            <option value="h2">Heading 2</option>
+            <option value="h3">Heading 3</option>
+          </select>
+          <span class="sep"></span>
+          <button class="toolBtn" data-cmd="bold" type="button" title="Bold"><b>B</b></button>
+          <button class="toolBtn" data-cmd="italic" type="button" title="Italic"><i>I</i></button>
+          <button class="toolBtn" data-cmd="underline" type="button" title="Underline"><u>U</u></button>
+          <span class="sep"></span>
+          <button class="toolBtn" data-cmd="insertUnorderedList" type="button" title="Bulleted list">• List</button>
+          <button class="toolBtn" data-cmd="insertOrderedList" type="button" title="Numbered list">1. List</button>
+          <span class="sep"></span>
+          <button class="toolBtn" data-cmd="removeFormat" type="button" title="Clear formatting">Clear</button>
+        </div>
+        <div class="canvas">
+          <div id="paper" class="paper" contenteditable="true" spellcheck="true"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div id="shareModal" class="modalBack hidden">
+    <div class="modalBox">
+      <div class="modalHead">
+        <h3>Share document</h3>
+        <button id="closeShare" class="ghostBtn smallBtn" type="button">Close</button>
+      </div>
+      <p id="shareOwner" class="muted"></p>
+      <form id="shareForm" class="shareForm">
+        <select id="shareUser" required></select>
+        <select id="shareRole">
+          <option value="edit">Can edit</option>
+          <option value="view">Can view</option>
+        </select>
+        <button class="primaryBtn" type="submit">Share</button>
+      </form>
+      <div id="shareList" class="shareList"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
