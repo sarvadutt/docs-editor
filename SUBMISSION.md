@@ -2,7 +2,7 @@
 
 ## Links (Fill in after external upload/deploy/recording)
 - **Google Drive Folder URL**: `<ADD_GOOGLE_DRIVE_FOLDER_LINK>`
-- **Live Deployment URL**: `<ADD_DEPLOYED_APP_URL>`
+- **Live Deployment URL**: `<https://docs-editor-zeta.vercel.app/>`
 - **Walkthrough Video URL**: `<ADD_LOOM_OR_YOUTUBE_LINK>` (also stored in `WALKTHROUGH_URL.txt`)
 
 ## Seeded Test Accounts

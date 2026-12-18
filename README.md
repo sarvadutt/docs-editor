@@ -55,7 +55,7 @@ The test suite in `tests/test_app.py` starts the server against a temporary SQLi
 
 ### Option A: Vercel via GitHub
 The repo includes `vercel.json` and `api/index.py` so you can import the GitHub repo directly in Vercel with no build config needed (`Framework Preset: Other`).
-- Static files in `static/` are served via `vercel.json` rewrites.
+- Static files in `public/` are served directly by Vercel. API requests are routed to `api/index.py` using `vercel.json`.
 - On Vercel (`VERCEL` env var set), SQLite defaults to `/tmp/data.db` and seeds the demo accounts automatically on cold start. Because Vercel serverless storage in `/tmp` is ephemeral across cold starts and instances, a persistent external database (e.g., Postgres) would be needed for durable production persistence on Vercel.
 
 ### Option B: Docker (Render / Railway / Fly.io)

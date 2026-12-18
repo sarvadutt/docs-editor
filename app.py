@@ -4,6 +4,7 @@ import html
 from html.parser import HTMLParser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hmac
 import io
 import json
 import mimetypes
@@ -17,9 +18,17 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 baseDir = os.path.dirname(os.path.abspath(__file__))
-staticDir = os.path.join(baseDir, "static")
-defaultDb = "/tmp/data.db" if os.environ.get("VERCEL") else os.path.join(baseDir, "data.db")
+staticDir = os.path.join(baseDir, "public")
+isServerless = bool(
+    os.environ.get("VERCEL")
+    or os.environ.get("VERCEL_ENV")
+    or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+)
+defaultDb = "/tmp/data.db" if isServerless else os.path.join(baseDir, "data.db")
 dbPath = os.environ.get("DB_PATH", defaultDb)
+sessionSecret = os.environ.get("SESSION_SECRET", "ajaia-docs-dev-session-secret").encode("utf-8")
+sessionTtl = 7 * 24 * 3600
+_initializedDbs = set()
 maxFileSize = 2 * 1024 * 1024
 allowedTags = {"p", "br", "b", "strong", "i", "em", "u", "h1", "h2", "h3", "ul", "ol", "li", "div", "span"}
 voidTags = {"br"}
@@ -80,11 +89,40 @@ def checkPw(pw, stored):
         return False
     return secrets.compare_digest(hashPw(pw, parts[0]), stored)
 
+def makeToken(uid):
+    """Create an HMAC-signed session token so demo sessions survive cold starts."""
+    ts = str(int(time.time()))
+    nonce = secrets.token_hex(8)
+    payload = f"{uid}.{ts}.{nonce}"
+    sig = hmac.new(sessionSecret, payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    return f"{payload}.{sig}"
+
+def verifyToken(token):
+    """Verify an HMAC-signed session token and return the user ID if valid."""
+    parts = token.split(".")
+    if len(parts) != 4:
+        return None
+    uid, ts, nonce, sig = parts
+    if not uid or not ts.isdigit() or not nonce:
+        return None
+    if int(time.time()) - int(ts) > sessionTtl:
+        return None
+    payload = f"{uid}.{ts}.{nonce}"
+    expected = hmac.new(sessionSecret, payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    if not hmac.compare_digest(sig, expected):
+        return None
+    return uid
+
 def getDb():
-    con = sqlite3.connect(dbPath)
+    con = sqlite3.connect(dbPath, timeout=15.0)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     return con
+
+def ensureDb():
+    """Ensure the SQLite database exists and is initialized for the active dbPath."""
+    if dbPath not in _initializedDbs or not os.path.exists(dbPath):
+        initDb()
 
 def initDb():
     con = getDb()
@@ -102,6 +140,10 @@ def initDb():
             uid TEXT NOT NULL,
             created INTEGER NOT NULL,
             FOREIGN KEY (uid) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS revoked_tokens (
+            token TEXT PRIMARY KEY,
+            revoked INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS docs (
             id TEXT PRIMARY KEY,
@@ -141,6 +183,7 @@ def initDb():
             con.execute("INSERT INTO shares (id, did, uid, role, created) VALUES (?, ?, ?, ?, ?)", ("s1", "d1", "u2", "edit", now - 1000))
             con.execute("INSERT INTO shares (id, did, uid, role, created) VALUES (?, ?, ?, ?, ?)", ("s2", "d3", "u1", "view", now - 900))
         con.commit()
+        _initializedDbs.add(dbPath)
     finally:
         con.close()
 
@@ -294,10 +337,10 @@ def parseMultipart(contentType, body):
         return None, None
     for part in msg.get_payload():
         disp = part.get("Content-Disposition", "")
-        if "filename=" in disp:
-            fname = part.get_filename() or "upload.txt"
+        fname = part.get_filename()
+        if fname or "filename=" in disp:
             data = part.get_payload(decode=True)
-            return fname, data
+            return fname or "upload.txt", data
     return None, None
 
 def getDocAccess(con, did, uid):
@@ -344,13 +387,41 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(raw)
-    def readJson(self):
-        size = int(self.headers.get("Content-Length", "0"))
+    def readBody(self, maxSize):
+        """Read request body from Content-Length or chunked Transfer-Encoding."""
+        te = self.headers.get("Transfer-Encoding", "").lower()
+        if "chunked" in te:
+            buf = bytearray()
+            while True:
+                line = self.rfile.readline(64)
+                if not line:
+                    break
+                sizeHex = line.split(b";", 1)[0].strip()
+                try:
+                    chunkLen = int(sizeHex, 16)
+                except ValueError:
+                    raise ValueError("Invalid chunked body")
+                if chunkLen == 0:
+                    self.rfile.readline(64)
+                    break
+                if len(buf) + chunkLen > maxSize:
+                    raise ValueError("Request too large")
+                buf.extend(self.rfile.read(chunkLen))
+                self.rfile.read(2)
+            return bytes(buf)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("Invalid Content-Length")
         if size <= 0:
-            return {}
-        if size > maxFileSize:
+            return b""
+        if size > maxSize:
             raise ValueError("Request too large")
-        raw = self.rfile.read(size)
+        return self.rfile.read(size)
+    def readJson(self):
+        raw = self.readBody(maxFileSize)
+        if not raw:
+            return {}
         try:
             return json.loads(raw.decode("utf-8"))
         except Exception:
@@ -360,7 +431,10 @@ class AppHandler(BaseHTTPRequestHandler):
         if not rawCookie:
             return None
         c = SimpleCookie()
-        c.load(rawCookie)
+        try:
+            c.load(rawCookie)
+        except Exception:
+            return None
         if "sid" not in c:
             return None
         token = c["sid"].value
@@ -370,7 +444,16 @@ class AppHandler(BaseHTTPRequestHandler):
             JOIN users u ON u.id = s.uid
             WHERE s.token = ?
         """, (token,)).fetchone()
-        return dict(row) if row else None
+        if row:
+            return dict(row)
+        uid = verifyToken(token)
+        if not uid:
+            return None
+        revoked = con.execute("SELECT 1 FROM revoked_tokens WHERE token = ?", (token,)).fetchone()
+        if revoked:
+            return None
+        userRow = con.execute("SELECT id, name, email, color FROM users WHERE id = ?", (uid,)).fetchone()
+        return dict(userRow) if userRow else None
     def serveStatic(self, path):
         rel = "index.html" if path == "/" else path.lstrip("/")
         if ".." in rel:
@@ -393,6 +476,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             self.serveStatic(path)
             return
+        ensureDb()
         con = getDb()
         try:
             if path == "/api/health":
@@ -460,6 +544,7 @@ class AppHandler(BaseHTTPRequestHandler):
             con.close()
     def do_POST(self):
         path = urlparse(self.path).path
+        ensureDb()
         con = getDb()
         try:
             if path == "/api/login":
@@ -474,7 +559,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 if not row or not checkPw(pw, row["pw"]):
                     self.sendJson(401, {"error": "Invalid email or password"})
                     return
-                token = secrets.token_urlsafe(24)
+                token = makeToken(row["id"])
                 con.execute("INSERT INTO sessions (token, uid, created) VALUES (?, ?, ?)", (token, row["id"], int(time.time())))
                 con.commit()
                 user = {"id": row["id"], "name": row["name"], "email": row["email"], "color": row["color"]}
@@ -500,7 +585,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 colors = ["#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777"]
                 color = colors[sum(ord(c) for c in uid) % len(colors)]
                 con.execute("INSERT INTO users (id, name, email, pw, color) VALUES (?, ?, ?, ?, ?)", (uid, name, emailVal, hashPw(pw), color))
-                token = secrets.token_urlsafe(24)
+                token = makeToken(uid)
                 con.execute("INSERT INTO sessions (token, uid, created) VALUES (?, ?, ?)", (token, uid, int(time.time())))
                 con.commit()
                 user = {"id": uid, "name": name, "email": emailVal, "color": color}
@@ -510,9 +595,14 @@ class AppHandler(BaseHTTPRequestHandler):
                 rawCookie = self.headers.get("Cookie", "")
                 if rawCookie:
                     c = SimpleCookie()
-                    c.load(rawCookie)
-                    if "sid" in c:
-                        con.execute("DELETE FROM sessions WHERE token = ?", (c["sid"].value,))
+                    try:
+                        c.load(rawCookie)
+                    except Exception:
+                        c = None
+                    if c and "sid" in c:
+                        tok = c["sid"].value
+                        con.execute("DELETE FROM sessions WHERE token = ?", (tok,))
+                        con.execute("INSERT OR IGNORE INTO revoked_tokens (token, revoked) VALUES (?, ?)", (tok, int(time.time())))
                         con.commit()
                 self.sendJson(200, {"ok": True}, cookie="sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
                 return
@@ -537,14 +627,16 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/docs/import":
                 ctype = self.headers.get("Content-Type", "")
-                size = int(self.headers.get("Content-Length", "0"))
-                if size <= 0:
+                try:
+                    rawBody = self.readBody(maxFileSize + 8192)
+                except ValueError as e:
+                    msg = str(e)
+                    code = 413 if "large" in msg.lower() else 400
+                    self.sendJson(code, {"error": "File is too large (max 2MB)" if code == 413 else msg})
+                    return
+                if not rawBody:
                     self.sendJson(400, {"error": "No file uploaded"})
                     return
-                if size > maxFileSize + 8192:
-                    self.sendJson(413, {"error": "File is too large (max 2MB)"})
-                    return
-                rawBody = self.rfile.read(size)
                 fname, fileData = parseMultipart(ctype, rawBody)
                 if not fname or fileData is None:
                     self.sendJson(400, {"error": "Missing file field"})
@@ -609,6 +701,7 @@ class AppHandler(BaseHTTPRequestHandler):
             con.close()
     def do_PUT(self):
         path = urlparse(self.path).path
+        ensureDb()
         con = getDb()
         try:
             user = self.getUser(con)
@@ -658,6 +751,7 @@ class AppHandler(BaseHTTPRequestHandler):
             con.close()
     def do_DELETE(self):
         path = urlparse(self.path).path
+        ensureDb()
         con = getDb()
         try:
             user = self.getUser(con)

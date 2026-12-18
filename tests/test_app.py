@@ -7,7 +7,7 @@ import unittest
 import urllib.error
 import urllib.request
 import zipfile
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 tmpDir = tempfile.TemporaryDirectory()
 os.environ["DB_PATH"] = os.path.join(tmpDir.name, "test.db")
@@ -15,6 +15,7 @@ os.environ["DB_PATH"] = os.path.join(tmpDir.name, "test.db")
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app
+from api import index as vercel_index
 
 class AppTests(unittest.TestCase):
     @classmethod
@@ -139,6 +140,56 @@ class AppTests(unittest.TestCase):
         code, res, _ = self.uploadMultipart(cookie, "bad.exe", b"nope")
         self.assertEqual(code, 400)
         self.assertIn("supported", res["error"])
+    def testStaticRootAndSignedSessionFallback(self):
+        with urllib.request.urlopen(self.base + "/") as res:
+            self.assertEqual(res.status, 200)
+            self.assertIn("Ajaia Docs", res.read().decode("utf-8"))
+        cookie, ava = self.login("ava@ajaia.local")
+        con = app.getDb()
+        try:
+            con.execute("DELETE FROM sessions")
+            con.commit()
+        finally:
+            con.close()
+        code, res, _ = self.req("/api/me", cookie=cookie)
+        self.assertEqual(code, 200)
+        self.assertEqual(res["user"]["id"], ava["id"])
+        code, _, _ = self.req("/api/logout", "POST", cookie=cookie)
+        self.assertEqual(code, 200)
+        code, _, _ = self.req("/api/me", cookie=cookie)
+        self.assertEqual(code, 200)
+        self.assertIsNone(self.req("/api/me", cookie=cookie)[1]["user"])
+    def testVercelHandlerRewrite(self):
+        self.assertTrue(issubclass(vercel_index.handler, BaseHTTPRequestHandler))
+        vsrv = ThreadingHTTPServer(("127.0.0.1", 0), vercel_index.handler)
+        vport = vsrv.server_address[1]
+        vth = threading.Thread(target=vsrv.serve_forever, daemon=True)
+        vth.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{vport}/api/index?__route=health") as res:
+                self.assertEqual(res.status, 200)
+                self.assertEqual(json.loads(res.read().decode("utf-8")), {"ok": True})
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{vport}/api/index?__route=login",
+                data=json.dumps({"email": "ava@ajaia.local", "password": "demo123"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req) as res:
+                self.assertEqual(res.status, 200)
+                cookie = res.headers.get("Set-Cookie", "").split(";")[0]
+            docsReq = urllib.request.Request(
+                f"http://127.0.0.1:{vport}/api/index?__route=docs",
+                headers={"Cookie": cookie},
+                method="GET",
+            )
+            with urllib.request.urlopen(docsReq) as res:
+                self.assertEqual(res.status, 200)
+                data = json.loads(res.read().decode("utf-8"))
+                self.assertGreaterEqual(len(data["docs"]), 1)
+        finally:
+            vsrv.shutdown()
+            vsrv.server_close()
 
 if __name__ == "__main__":
     unittest.main()
