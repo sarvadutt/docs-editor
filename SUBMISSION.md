@@ -3,7 +3,7 @@
 ## Links (Fill in after external upload/deploy/recording)
 - **Google Drive Folder URL**: `<https://drive.google.com/drive/folders/1MfDVP3SQaYXG-kqyQUXdfkWXLCwqq31z?usp=drive_link>`
 - **Live Deployment URL**: `<https://docs-editor-zeta.vercel.app/>`
-- **Walkthrough Video URL**: `<ADD_VIDEO_URL>` (also stored in `WALKTHROUGH_URL.txt`)
+- **Walkthrough Video URL**: `<https://www.loom.com/share/b82dadb7b6364d9bb23547d916f773ec>` (also stored in `WALKTHROUGH_URL.txt`)
 
 ## Seeded Test Accounts
 - `ava@ajaia.local` / `demo123` (Ava Patel)
