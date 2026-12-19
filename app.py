@@ -1,3 +1,4 @@
+# Local HTTP server and document API implementation.
 import email
 import hashlib
 import html

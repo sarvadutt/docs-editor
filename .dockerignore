@@ -1,3 +1,4 @@
+# Keep local database and Python cache files out of the build context.
 __pycache__/
 *.pyc
 data.db

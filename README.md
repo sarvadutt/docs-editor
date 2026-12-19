@@ -1,4 +1,5 @@
 # Ajaia Docs
+<!-- Setup and deployment guide for Ajaia Docs. -->
 
 A lightweight collaborative document editor built with Python 3.11, SQLite, and vanilla HTML/CSS/JavaScript.
 

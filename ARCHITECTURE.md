@@ -1,4 +1,5 @@
 # Architecture Note
+<!-- Summarizes the project's architectural decisions. -->
 
 ## Prioritization & Scope Decisions
 

@@ -1,3 +1,4 @@
+# Adapter for requests routed through Vercel.
 import os
 import sys
 from urllib.parse import parse_qs, urlencode, urlsplit

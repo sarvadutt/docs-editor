@@ -9,7 +9,7 @@ import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# Use a temporary database so test runs leave local documents untouched.
+# Each test run uses an isolated database in a temporary directory.
 tmpDir = tempfile.TemporaryDirectory()
 os.environ["DB_PATH"] = os.path.join(tmpDir.name, "test.db")
 

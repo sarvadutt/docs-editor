@@ -1,6 +1,9 @@
 {
-  "framework": null,
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index?__route=:path*" }
-  ]
+    "framework": null,
+    "rewrites": [
+        {
+            "source": "/api/:path*",
+            "destination": "/api/index?__route=:path*"
+        }
+    ]
 }
