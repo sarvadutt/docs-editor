@@ -1,5 +1,4 @@
 # AI-Native Workflow Note
-<!-- Records how AI tools were used during development. -->
 
 ## AI Tools Used
 - **Antigravity coding assistant**: Used to scaffold the initial server routes, frontend layout, `.docx`/`.md` parsers, unit test skeleton, and documentation drafts.
