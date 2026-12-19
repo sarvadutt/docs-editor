@@ -2,7 +2,7 @@
 <!-- Submission links and project inventory. -->
 
 ## Links (Fill in after external upload/deploy/recording)
-- **Google Drive Folder URL**: `<ADD_GOOGLE_DRIVE_FOLDER_LINK>`
+- **Google Drive Folder URL**: `<https://drive.google.com/drive/folders/1MfDVP3SQaYXG-kqyQUXdfkWXLCwqq31z?usp=drive_link>`
 - **Live Deployment URL**: `<https://docs-editor-zeta.vercel.app/>`
 - **Walkthrough Video URL**: `<ADD_LOOM_OR_YOUTUBE_LINK>` (also stored in `WALKTHROUGH_URL.txt`)
 
