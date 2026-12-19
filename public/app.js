@@ -1,4 +1,3 @@
-// Browser state and interactions for the document editor.
 const el = id => document.getElementById(id)
 const state = {
   user: null,
